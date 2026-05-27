@@ -39,6 +39,10 @@ public class ImmersiveLanternsMixinConfigPlugin implements IMixinConfigPlugin {
             return false;
         }
 
+        if (mixinClassName.contains("AccessoriesRendererRegistry") && !isModLoaded("accessories")) {
+            return false;
+        }
+
 
 
         return true;

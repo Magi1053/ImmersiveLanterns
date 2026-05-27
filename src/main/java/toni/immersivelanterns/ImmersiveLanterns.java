@@ -112,12 +112,16 @@ public class ImmersiveLanterns #if FABRIC implements ModInitializer, ClientModIn
 
     #if FABRIC @Override #endif
     public void onInitializeClient() {
+        BeltLanternClientEvents.register();
+
         if (PlatformUtils.isModLoaded("accessories")) {
             AccessoriesLanternRenderer.register();
         }
         else {
             LanternCurioRenderer.register();
         }
+
+        BeltLanternClientEvents.refreshRenderers();
 
         #if AFTER_21_1
             #if FABRIC

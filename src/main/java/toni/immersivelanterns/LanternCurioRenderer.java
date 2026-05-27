@@ -1,6 +1,5 @@
 package toni.immersivelanterns;
 
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -8,29 +7,20 @@ import net.minecraft.world.item.ItemStack;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.math.Axis;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Quaternionf;
-import org.joml.Vector4f;
-import toni.immersivelanterns.foundation.config.AllConfigs;
 import toni.immersivelanterns.foundation.mixin.ModelPartAccessor;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.client.CuriosRendererRegistry;
 import top.theillusivec4.curios.api.client.ICurioRenderer;
 
 import java.util.ArrayList;
@@ -40,8 +30,7 @@ public class LanternCurioRenderer extends BaseLanternRenderer #if FORGELIKE impl
 
     public static void register() {
         #if FORGELIKE
-        CuriosRendererRegistry.register(Items.LANTERN, LanternCurioRenderer::new);
-        CuriosRendererRegistry.register(Items.SOUL_LANTERN, LanternCurioRenderer::new);
+        BeltLanterns.registerCurioRenderers();
         #endif
     }
 
@@ -53,9 +42,9 @@ public class LanternCurioRenderer extends BaseLanternRenderer #if FORGELIKE impl
             return false;
 
         #if NEO
-        return curios.get().isEquipped(stack -> stack.getItem() == Items.LANTERN || stack.getItem() == Items.SOUL_LANTERN);
+        return curios.get().isEquipped(BeltLanterns::shouldUseLanternRenderer);
         #else
-        return curios.resolve().get().isEquipped(stack -> stack.getItem() == Items.LANTERN || stack.getItem() == Items.SOUL_LANTERN);
+        return curios.resolve().get().isEquipped(BeltLanterns::shouldUseLanternRenderer);
         #endif
 
         #else
@@ -71,7 +60,7 @@ public class LanternCurioRenderer extends BaseLanternRenderer #if FORGELIKE impl
         return CuriosApi.getCuriosInventory(player)
             #if FORGE .resolve() #endif
             .get()
-            .findFirstCurio(stack -> stack.getItem() == Items.LANTERN || stack.getItem() == Items.SOUL_LANTERN)
+            .findFirstCurio(BeltLanterns::shouldUseLanternRenderer)
             .get()
             .stack();
         #else
@@ -94,54 +83,22 @@ public class LanternCurioRenderer extends BaseLanternRenderer #if FORGELIKE impl
         float netHeadYaw,
         float headPitch)
     {
+        BeltLanterns.ensureCurioRenderer(stack.getItem());
+
         if (slotContext.entity() instanceof Player player && renderLayerParent.getModel() instanceof PlayerModel<?> playerModel) {
-            boolean isWearingArmor = false;
-            for (var armor : player.getArmorSlots()) {
-                #if mc > "201"
-                if (armor.is(ItemTags.LEG_ARMOR) || armor.is(ItemTags.CHEST_ARMOR)) {
-                    isWearingArmor = true;
-                    break;
-                }
-                #else
-                if (armor.getItem() instanceof ArmorItem armorItem && (armorItem.getEquipmentSlot() == EquipmentSlot.LEGS || armorItem.getEquipmentSlot() == EquipmentSlot.CHEST)) {
-                    isWearingArmor = true;
-                    break;
-                }
-                #endif
-            }
-
-            var lanternTop = 11f / 16f;
-            matrices.pushPose();
-
-            var xOffset = AllConfigs.client().leftHandedLanterns.get() ? 0.1f : 2f;
-            var zOffset = AllConfigs.client().backLanterns.get() ? (isWearingArmor ? -3.1f : -3f) : -1f;
-
-            var hipOffset = isWearingArmor ? new Vec3(xOffset + 0.05f, -1.25f, zOffset + 0.05f) : new Vec3(xOffset - 0.1f, -1.25f, zOffset - 0.1f);
-
-            transformToModelPart(matrices, playerModel.body, hipOffset.x, hipOffset.y, hipOffset.z);
-
-            matrices.translate(0.5f, lanternTop, 0.5f);
-
-            Vector4f localPosition = new Vector4f(1.0F, 1.0F, 1.0F, 1.0F);
-            localPosition.mulTranspose(matrices.last().pose());
-
-            var hipPosition = new Vec3(localPosition.x(), localPosition.y(), localPosition.z());
-            hipPosition = hipPosition.add(player.getPosition(partialTicks));
-
-            Vec3 update = Minecraft.getInstance().screen == null && AllConfigs.client().enablePhysics.get()
-                ? updatePendulum(player, hipPosition, partialTicks)
-                : Vec3.ZERO;
-
-            var xRot = update.z;
-            xRot += (Math.min(0, playerModel.rightLeg.xRot / 3)) - (AllConfigs.client().backLanterns.get() ? -0.1f : 0.1f);
-            xRot -= playerModel.body.xRot;
-
-            matrices.mulPose((new Quaternionf()).rotationZYX((float) update.x, 0f, (float) xRot));
-            matrices.translate(-0.5f, -lanternTop, -0.5f);
-
-            var blockstate = Block.byItem(stack.getItem()).defaultBlockState();
-            Minecraft.getInstance().getBlockRenderer().renderSingleBlock(blockstate, matrices, multiBufferSource, light, OverlayTexture.NO_OVERLAY);
-            matrices.popPose();
+            var block = Block.byItem(stack.getItem());
+            var blockstate = block == Blocks.AIR ? Blocks.LANTERN.defaultBlockState() : block.defaultBlockState();
+            renderBeltLantern(
+                blockstate,
+                player,
+                playerModel,
+                matrices,
+                multiBufferSource,
+                light,
+                partialTicks,
+                LanternCurioRenderer::transformToModelPart,
+                true
+            );
         }
     }
 

@@ -10,6 +10,7 @@
   },
   "plugin": "toni.immersivelanterns.foundation.ImmersiveLanternsMixinConfigPlugin",
   "client": [
+    "AccessoriesRendererRegistryMixin",
     "DynamicLightsMixin",
     "IrisIdMapUniformsMixin",
     "ModelPartAccessor",

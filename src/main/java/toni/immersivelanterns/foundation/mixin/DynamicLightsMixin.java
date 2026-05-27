@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import toni.immersivelanterns.BeltLanterns;
 import toni.immersivelanterns.ImmersiveLanterns;
 
 @Mixin(value = DynamicLightHandlers.class, remap = false)
@@ -17,8 +18,12 @@ public class DynamicLightsMixin {
     @Inject(method = "registerDefaultHandlers", at = @At("HEAD"))
     private static void onRegisterDynLights(CallbackInfo ci) {
         DynamicLightHandlers.registerDynamicLightHandler(EntityType.PLAYER, DynamicLightHandler.makeHandler(player -> {
-            var isEquipped = ImmersiveLanterns.isEquipped(player);
-            return isEquipped ? 15 : 0;
+            if (!ImmersiveLanterns.isEquipped(player)) {
+                return 0;
+            }
+
+            var stack = ImmersiveLanterns.getEquipped(player);
+            return stack == null ? 0 : BeltLanterns.getLuminance(stack);
         }, player -> true));
     }
 }
